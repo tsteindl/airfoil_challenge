@@ -1,0 +1,20 @@
+name: airfoil_challenge
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  # core numerics / plotting used by dataset_helpers and the notebook
+  - numpy
+  - matplotlib-base
+  # CGNS flow-field IO and mesh handling (pyvista pulls in vtk with the CGNS reader)
+  - pyvista=0.48.*
+  - vtk
+  # interactive 3D view: pv.set_jupyter_backend('trame')
+  - trame
+  - trame-vtk
+  - trame-vuetify
+  - ipywidgets
+  # Jupyter tooling to run airfoil_challenge_dataset.ipynb
+  - jupyterlab
+  - notebook
+  - ipykernel
