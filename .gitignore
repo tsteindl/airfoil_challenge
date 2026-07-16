@@ -1,2 +1,4 @@
 airfoil_challenge_dataset/*
 .history
+airfoil_view.html
+*.pyc
