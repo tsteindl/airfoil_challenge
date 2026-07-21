@@ -1,0 +1,10 @@
+Grading:
+Anything with less than 0.7 will be graded with a 0. To reach a 1, you need a score of 1.7. This corresponds roughly to a 2% relative L_2 error
+
+ For scores between 0.7 and 1.7, points are linearly interpolated.
+
+   0%    -> score 0.70                                                                                                                                                                                     
+   25%   -> score 0.95                                                                                                                                                                                   
+   50%   -> score 1.20                                                                                                                                                                                   
+   75%   -> score 1.45                                                                                                                                                                                   
+   100%  -> score 1.70            
