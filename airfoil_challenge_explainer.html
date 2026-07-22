@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<title>Challenge 4 — Airfoil Field Surrogate: A Field Guide</title>
+<style>
+  :root{
+    --paper:#F4F7FA; --panel:#FFFFFF; --panel-2:#EAF0F6; --panel-3:#E1E9F2;
+    --ink:#15202B; --ink-soft:#455567; --ink-faint:#78899B; --line:#D6DFEA;
+    --flow:#2E6FB0; --flow-2:#4E93C9; --shock:#D6452F; --supersonic:#E19A33; --good:#2C8C70;
+    --shadow:0 1px 2px rgba(20,40,60,.06),0 8px 24px rgba(20,40,60,.06);
+    --maxw:1080px; --readw:680px;
+    --font-display:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    --font-body:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;
+    --font-mono:"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --paper:#0B1017; --panel:#121B25; --panel-2:#0F1822; --panel-3:#18242F;
+      --ink:#E5ECF3; --ink-soft:#A8B7C7; --ink-faint:#6C7E90; --line:#213040;
+      --flow:#5DA2DB; --flow-2:#3E7CB2; --shock:#F0644B; --supersonic:#EFB65C; --good:#4FBD9C;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="light"]{
+    --paper:#F4F7FA; --panel:#FFFFFF; --panel-2:#EAF0F6; --panel-3:#E1E9F2;
+    --ink:#15202B; --ink-soft:#455567; --ink-faint:#78899B; --line:#D6DFEA;
+    --flow:#2E6FB0; --flow-2:#4E93C9; --shock:#D6452F; --supersonic:#E19A33; --good:#2C8C70;
+    --shadow:0 1px 2px rgba(20,40,60,.06),0 8px 24px rgba(20,40,60,.06);
+  }
+  :root[data-theme="dark"]{
+    --paper:#0B1017; --panel:#121B25; --panel-2:#0F1822; --panel-3:#18242F;
+    --ink:#E5ECF3; --ink-soft:#A8B7C7; --ink-faint:#6C7E90; --line:#213040;
+    --flow:#5DA2DB; --flow-2:#3E7CB2; --shock:#F0644B; --supersonic:#EFB65C; --good:#4FBD9C;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{background:var(--paper);color:var(--ink);font-family:var(--font-body);
+    line-height:1.62;-webkit-font-smoothing:antialiased;margin:0;}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px;}
+  .read{max-width:var(--readw);margin-left:auto;margin-right:auto;}
+  h1,h2,h3,h4,.eyebrow,.lbl,.tag,.chip,nav,.metric-num,code,.pill,button{font-family:var(--font-display);}
+  h2{font-size:clamp(1.5rem,1rem+1.6vw,2.1rem);line-height:1.15;letter-spacing:-.02em;
+    font-weight:700;text-wrap:balance;margin:0 0 .2em;}
+  h3{font-size:1.24rem;font-weight:650;letter-spacing:-.01em;margin:2.2em 0 .35em;text-wrap:balance;}
+  h4{font-size:1.02rem;font-weight:650;margin:1.4em 0 .3em;letter-spacing:-.01em;}
+  p{margin:.7em 0;}
+  .eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--flow);margin-bottom:.5em;}
+  strong{font-weight:700;color:var(--ink);}
+  em{color:var(--ink);}
+  a{color:var(--flow);text-underline-offset:2px;}
+  code{font-size:.86em;background:var(--panel-2);padding:.1em .4em;border-radius:4px;
+    border:1px solid var(--line);color:var(--ink);}
+  .mono{font-family:var(--font-mono);}
+
+  /* Hero */
+  header.hero{border-bottom:1px solid var(--line);background:
+    radial-gradient(120% 90% at 80% -10%, color-mix(in srgb, var(--flow) 10%, transparent), transparent 60%);}
+  .hero-inner{max-width:var(--maxw);margin:0 auto;padding:54px 24px 40px;}
+  .kicker{display:inline-flex;align-items:center;gap:.55em;font-family:var(--font-display);
+    font-size:.74rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-soft);border:1px solid var(--line);background:var(--panel);
+    padding:.4em .8em;border-radius:100px;}
+  .kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--shock);}
+  h1{font-family:var(--font-display);font-size:clamp(2.1rem,1.2rem+3.4vw,3.5rem);
+    line-height:1.03;letter-spacing:-.032em;font-weight:750;margin:.5em 0 .28em;text-wrap:balance;}
+  .hero-sub{font-size:clamp(1.05rem,.95rem+.5vw,1.28rem);color:var(--ink-soft);max-width:40ch;}
+  .hero-fig{margin-top:26px;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+    background:var(--panel);box-shadow:var(--shadow);}
+
+  /* Section rhythm */
+  section{padding:46px 0;border-bottom:1px solid var(--line);}
+  section:last-of-type{border-bottom:none;}
+  .part-tag{font-family:var(--font-display);font-size:.72rem;font-weight:700;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--ink-faint);}
+  .lede{font-size:1.12rem;color:var(--ink-soft);}
+
+  /* Figures */
+  figure{margin:26px 0;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);overflow:hidden;}
+  .card .pad{padding:18px 20px;}
+  figcaption{font-size:.9rem;color:var(--ink-soft);margin-top:.7em;font-family:var(--font-body);}
+  figcaption .fnum{font-family:var(--font-display);font-weight:700;color:var(--flow);font-size:.82rem;
+    letter-spacing:.03em;margin-right:.5em;}
+  canvas{display:block;width:100%;}
+  .canvas-wrap{position:relative;background:var(--panel-2);}
+
+  /* Grids */
+  .grid{display:grid;gap:16px;}
+  @media(min-width:720px){.g2{grid-template-columns:1fr 1fr;}.g3{grid-template-columns:repeat(3,1fr);}}
+  .field-cell{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+  .field-cell .meta{padding:12px 14px;}
+  .field-cell .fname{font-family:var(--font-display);font-weight:700;font-size:.98rem;letter-spacing:-.01em;}
+  .field-cell .fvar{font-family:var(--font-mono);font-size:.76rem;color:var(--flow);}
+  .field-cell p{margin:.35em 0 0;font-size:.9rem;color:var(--ink-soft);}
+
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .tag{font-family:var(--font-display);font-size:.68rem;font-weight:650;letter-spacing:.02em;
+    padding:.28em .6em;border-radius:6px;border:1px solid var(--line);color:var(--ink-soft);background:var(--panel-2);}
+  .tag.hard{color:var(--shock);border-color:color-mix(in srgb,var(--shock) 40%,var(--line));
+    background:color-mix(in srgb,var(--shock) 8%,transparent);}
+  .tag.easy{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,var(--line));
+    background:color-mix(in srgb,var(--good) 8%,transparent);}
+
+  /* Callout */
+  .callout{border-left:3px solid var(--flow);background:var(--panel-2);border-radius:0 10px 10px 0;
+    padding:14px 18px;margin:20px 0;}
+  .callout.warn{border-left-color:var(--shock);}
+  .callout .clabel{font-family:var(--font-display);font-weight:700;font-size:.74rem;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--flow);margin-bottom:.2em;}
+  .callout.warn .clabel{color:var(--shock);}
+  .callout p{margin:.3em 0;font-size:.98rem;}
+
+  /* Definition list of terms */
+  .terms{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);}
+  .term{display:grid;grid-template-columns:1fr;gap:2px;padding:16px 18px;border-top:1px solid var(--line);}
+  .term:first-child{border-top:none;}
+  @media(min-width:640px){.term{grid-template-columns:170px 1fr;gap:18px;align-items:start;}}
+  .term .t-name{font-family:var(--font-display);font-weight:700;letter-spacing:-.01em;}
+  .term .t-name .u{display:block;font-family:var(--font-mono);font-size:.72rem;color:var(--flow);font-weight:400;margin-top:2px;}
+  .term .t-body{font-size:.98rem;color:var(--ink-soft);}
+  .term .t-body b{color:var(--ink);}
+
+  /* Pipeline */
+  .pipe{display:grid;gap:12px;}
+  @media(min-width:780px){.pipe{grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;}}
+  .pnode{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;}
+  .pnode h5{font-family:var(--font-display);margin:0 0 8px;font-size:.94rem;font-weight:700;}
+  .pnode .row{font-family:var(--font-mono);font-size:.8rem;color:var(--ink-soft);margin:3px 0;}
+  .pnode .row b{color:var(--flow);}
+  .parrow{display:flex;align-items:center;justify-content:center;color:var(--ink-faint);font-size:1.4rem;}
+  @media(max-width:779px){.parrow{transform:rotate(90deg);height:24px;}}
+
+  /* Code */
+  pre{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
+    overflow-x:auto;font-family:var(--font-mono);font-size:.82rem;line-height:1.55;color:var(--ink);}
+  pre .cm{color:var(--ink-faint);}
+  pre .kw{color:var(--flow);}
+  pre .st{color:var(--good);}
+
+  /* Metric table */
+  .mtable{width:100%;border-collapse:collapse;font-family:var(--font-display);font-size:.92rem;}
+  .mtable th,.mtable td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;
+    font-variant-numeric:tabular-nums;}
+  .mtable th{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);font-weight:700;}
+  .mtable td.num{text-align:right;color:var(--ink-soft);}
+  .mtable tr td:first-child{font-weight:600;}
+
+  /* Compare cols */
+  .cmp{display:grid;gap:16px;}
+  @media(min-width:760px){.cmp{grid-template-columns:1fr 1fr 1fr;}}
+  .cmp .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .cmp .col.lead{border-color:color-mix(in srgb,var(--flow) 45%,var(--line));
+    box-shadow:0 0 0 1px color-mix(in srgb,var(--flow) 25%,transparent);}
+  .cmp .col h5{font-family:var(--font-display);margin:0 0 2px;font-size:1.05rem;font-weight:700;}
+  .cmp .col .sub{font-size:.8rem;color:var(--ink-faint);font-family:var(--font-display);margin-bottom:10px;}
+  .cmp .col ul{margin:.4em 0 0;padding-left:1.1em;font-size:.9rem;color:var(--ink-soft);}
+  .cmp .col li{margin:.35em 0;}
+  .verdict{font-family:var(--font-display);font-size:.78rem;font-weight:700;letter-spacing:.02em;
+    margin-top:12px;padding:.35em .6em;border-radius:7px;display:inline-block;}
+  .verdict.start{background:color-mix(in srgb,var(--flow) 14%,transparent);color:var(--flow);}
+  .verdict.maybe{background:color-mix(in srgb,var(--supersonic) 16%,transparent);color:var(--supersonic);}
+  .verdict.skip{background:var(--panel-2);color:var(--ink-faint);}
+
+  /* Idea list */
+  .ideas{display:grid;gap:12px;}
+  @media(min-width:680px){.ideas{grid-template-columns:1fr 1fr;}}
+  .idea{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px;}
+  .idea .num{font-family:var(--font-display);font-weight:800;font-size:.78rem;color:var(--flow);letter-spacing:.05em;}
+  .idea h5{font-family:var(--font-display);margin:.15em 0 .3em;font-size:1rem;font-weight:650;}
+  .idea p{margin:0;font-size:.9rem;color:var(--ink-soft);}
+
+  /* Controls */
+  .controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:14px 18px;
+    border-top:1px solid var(--line);background:var(--panel);}
+  .controls label{font-family:var(--font-display);font-size:.8rem;font-weight:650;color:var(--ink-soft);
+    display:flex;flex-direction:column;gap:5px;min-width:150px;}
+  .controls .val{font-family:var(--font-mono);color:var(--flow);font-weight:400;}
+  input[type=range]{width:100%;accent-color:var(--flow);}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .seg button{font-family:var(--font-display);font-size:.8rem;font-weight:650;border:none;
+    background:var(--panel);color:var(--ink-soft);padding:.4em .8em;cursor:pointer;}
+  .seg button[aria-pressed=true]{background:var(--flow);color:#fff;}
+  .legend{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:.74rem;color:var(--ink-soft);}
+  .legend .bar{height:10px;width:110px;border-radius:3px;border:1px solid var(--line);}
+
+  /* TL;DR */
+  .tldr{display:grid;gap:14px;margin-top:26px;}
+  @media(min-width:720px){.tldr{grid-template-columns:repeat(3,1fr);}}
+  .tldr .b{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);}
+  .tldr .b .k{font-family:var(--font-display);font-size:.72rem;font-weight:700;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--flow);}
+  .tldr .b .v{font-family:var(--font-body);font-size:.98rem;color:var(--ink);margin-top:4px;}
+
+  .foot{padding:40px 0 70px;color:var(--ink-faint);font-size:.86rem;}
+  .foot b{color:var(--ink-soft);}
+  hr.soft{border:none;border-top:1px solid var(--line);margin:34px 0;}
+  .inl{color:var(--shock);font-weight:700;}
+  .inl.f{color:var(--flow);}
+  sup.fn{color:var(--flow);font-family:var(--font-display);font-weight:700;font-size:.7em;}
+</style>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="kicker"><span class="dot"></span>Scientific Machine Learning · Challenge 4 · Field Guide</span>
+    <h1>Teaching a network to replace a wind tunnel.</h1>
+    <p class="hero-sub">A slow physics solver turns an airfoil shape and a flight condition into a flow field. Our job: learn that map, and reproduce the field in one fast forward pass.</p>
+    <figure class="hero-fig" style="margin-bottom:0">
+      <div class="canvas-wrap"><canvas id="heroCanvas" height="340"></canvas></div>
+    </figure>
+    <div class="tldr">
+      <div class="b"><div class="k">Input</div><div class="v">A point cloud of query locations, 5 flight numbers, and a 30-value shape code.</div></div>
+      <div class="b"><div class="k">Output</div><div class="v">Four physical fields at every query point: Mach, C<sub>p</sub>, Pressure, Temperature.</div></div>
+      <div class="b"><div class="k">Win condition</div><div class="v">Push the mean relative L<sub>2</sub> error toward <b>~2%</b>. The shocks decide it.</div></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ================= PART 1 : PHYSICS ================= -->
+<section id="physics">
+  <span class="part-tag">Part 1 — The physical picture</span>
+  <h2>What the numbers actually mean</h2>
+  <p class="lede read" style="margin-left:0">You don't need to be a physicist. You need a mental picture of five things: the airfoil, how fast the air moves past it, how sticky the air is, what "transonic" does, and why one thin stripe in the flow ruins everyone's error metric.</p>
+
+  <h3>The airfoil, in five labels</h3>
+  <p>An airfoil is just the 2-D cross-section of a wing. Air arrives from the left, splits around it, and leaves on the right. Everything in this challenge is measured relative to the shape below — a real transonic airfoil (RAE 2822).</p>
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="anatomyCanvas" height="320"></canvas></div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 1</span>The airfoil's vocabulary. The <b>chord</b> is the reference length (leading edge → trailing edge). The <b>camber line</b> is the curve halfway between top and bottom — its bulge is what generates lift. The <b>angle of attack</b> (AoA) is how much the airfoil is tilted into the oncoming air.</figcaption>
+  </figure>
+
+  <h3>The three dials: Mach, angle of attack, Reynolds</h3>
+  <p>Each simulation is one airfoil at one <em>operating condition</em>. That condition is just three numbers — the same three you get as inputs.</p>
+  <div class="terms">
+    <div class="term">
+      <div class="t-name">Mach number<span class="u">mach · 0.75–0.85</span></div>
+      <div class="t-body">Speed of the air divided by the speed of sound. <b>Mach 0.8 = 80% of the speed of sound.</b> Below ~0.7 the air behaves as if incompressible and smooth. In our band (0.75–0.85) the flow is <b>transonic</b>: mostly below sound speed, but it locally goes <em>supersonic</em> in a pocket above the airfoil — and that pocket ends in a shock.</div>
+    </div>
+    <div class="term">
+      <div class="t-name">Angle of attack<span class="u">aoa · −2°…6°</span></div>
+      <div class="t-body">The tilt of the airfoil relative to the incoming air. More tilt ⇒ more lift, but also a stronger shock and eventually separation. Small numbers, big consequences.</div>
+    </div>
+    <div class="term">
+      <div class="t-name">Reynolds number<span class="u">reynolds · 1–10 million</span></div>
+      <div class="t-body">A ratio of inertia to the air's internal stickiness (viscosity). Large Reynolds ⇒ thin <b>boundary layer</b> (the slowed-down film of air hugging the surface) and turbulent flow. It sets how the near-wall physics behaves. It spans a factor of ten here, so the model has to respect it.</div>
+    </div>
+  </div>
+
+  <h3>"Steady RANS" — what one data sample really is</h3>
+  <p>Real turbulence is a chaotic, time-changing mess. Simulating every swirl for thousands of airfoils is hopelessly expensive, so the dataset uses <b>RANS</b>: it solves for the <em>time-averaged, settled</em> flow instead. So each sample is <b>one converged, steady snapshot</b> — a mean field, not a movie. That's a gift for us: the map from (shape, condition) to field is a clean, deterministic function. No time axis to predict.</p>
+
+  <h3>The villain of the whole challenge: the shock</h3>
+  <p>When the flow above the airfoil goes locally supersonic and then has to slow back down, it can't do it gradually — it does it in an almost <em>instant</em> jump called a <b>shock wave</b>: a near-vertical cliff where pressure, density, temperature and Mach all change abruptly over a paper-thin region. Its <em>location</em> slides around depending on the shape and the flight condition.</p>
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="shockCanvas" height="300"></canvas></div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 2</span>A slice of the pressure coefficient along the upper surface. Smooth acceleration (suction) builds up, then the <span class="inl">shock</span> drops it off a cliff. A neural network's natural instinct is to draw the <span class="inl f">smooth blurred curve</span> instead — and every bit of that gap gets squared and summed into the score.</figcaption>
+  </figure>
+  <div class="callout warn">
+    <div class="clabel">Why this one stripe dominates</div>
+    <p>The error metric squares the difference at every point. A blurred shock is wrong across a whole band, and each of those errors is large. This is why shock-free cases score ~4% and shock-heavy cases score ~13% in the dataset paper. <b>Beating the shock is essentially the entire game.</b></p>
+  </div>
+</section>
+
+<!-- ================= PART 2 : THE DATA ================= -->
+<section id="data">
+  <span class="part-tag">Part 2 — The data</span>
+  <h2>Four fields, two airfoil families, one strange mesh</h2>
+
+  <h3>The four fields you must predict</h3>
+  <p>The solver stores nine fields, but the challenge only scores <b>four</b> — and, luckily for us, they're the four <em>smooth-ish</em> ones. None of the nasty, wide-ranging turbulence fields are graded. The heatmaps below are illustrative of the physics (real contours need the full dataset), drawn around the real RAE 2822 shape.</p>
+  <figure>
+    <div class="grid g2" id="fieldGrid"></div>
+    <figcaption><span class="fnum">FIG 3</span>The four graded fields at Mach ≈ 0.80. <b>C<sub>p</sub></b> and <b>Mach</b> carry the shock and most of the spatial variation — they are hard and they dominate the score. <b>Pressure</b> and <b>Temperature</b> sit close to a constant freestream value almost everywhere, so they are comparatively cheap to nail.</figcaption>
+  </figure>
+  <div class="terms">
+    <div class="term"><div class="t-name">Mach (local)<span class="u">prediction[:,0]</span></div><div class="t-body">The local air speed as a fraction of sound speed, at every point. Shows the supersonic pocket and the shock. <b>Hard.</b></div></div>
+    <div class="term"><div class="t-name">Pressure coefficient<span class="u">prediction[:,1] · C_p</span></div><div class="t-body">Pressure written in a normalized, dimensionless form. Strong suction (negative) on the upper surface; a sharp jump at the shock. <b>Hard — and the field aerodynamicists care about most.</b></div></div>
+    <div class="term"><div class="t-name">Pressure<span class="u">prediction[:,2]</span></div><div class="t-body">The raw pressure field. Dominated by the near-constant freestream value, so the deviations are small. <b>Comparatively easy.</b></div></div>
+    <div class="term"><div class="t-name">Temperature<span class="u">prediction[:,3]</span></div><div class="t-body">The temperature field. Also close to freestream except near stagnation and the shock. <b>Comparatively easy.</b></div></div>
+  </div>
+
+  <h3>Two airfoil families: FT vs NLF</h3>
+  <p>The geometries come from two <em>different design worlds</em>, and this distinction has teeth (it changes how you feed the shape to the model — see Part 4).</p>
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="familyCanvas" height="330"></canvas></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Show family">
+        <button id="famBoth" aria-pressed="true">Both</button>
+        <button id="famFT" aria-pressed="false">FT only</button>
+        <button id="famNLF" aria-pressed="false">NLF only</button>
+      </div>
+      <div class="legend"><span style="width:12px;height:12px;border-radius:3px;background:var(--flow);display:inline-block"></span> FT (transonic / fully-turbulent) — shown as RAE 2822</div>
+      <div class="legend"><span style="width:12px;height:12px;border-radius:3px;background:var(--supersonic);display:inline-block"></span> NLF (natural laminar flow) — shown as NASA NLF(1)-0416</div>
+    </div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 4</span>Two real airfoils, one from each family, at true relative scale. <b>FT</b> ("fully turbulent") shapes assume the boundary layer trips to turbulence early — thin, transonic-tuned sections. <b>NLF</b> ("natural laminar flow") shapes push their maximum thickness rearward to keep the flow laminar longer (lower drag), giving a fuller, more cambered look.</figcaption>
+  </figure>
+  <div class="callout">
+    <div class="clabel">The asymmetry that will bite you</div>
+    <p>FT and NLF are described by <em>different modal bases</em>: an FT shape is <b>14 coefficients</b>, an NLF shape is <b>30 coefficients</b>. They are not the same coordinate system — coefficient #3 means something different for each family. The challenge hands you a single 30-long vector with FT's slots <b>zero-padded</b>. Treat those two as two languages, not one.</p>
+  </div>
+
+  <h3>The mesh: a body-fitted O-grid</h3>
+  <p>The solver doesn't use a plain pixel grid. It wraps a curved <b>O-grid</b> around the airfoil — rings of cells that hug the surface tightly (where the action is) and stretch out toward the far field. That's why the query points are dense near the wall and sparse far away, and why you can't just reshape the data into an image.</p>
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="meshCanvas" height="360"></canvas></div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 5</span>A schematic O-grid around RAE 2822. The innermost ring <em>is</em> the airfoil surface; cells pack densely near the wall to resolve the boundary layer and the shock. At test time you receive these cell-center coordinates as a flat list of <span class="mono">(x, y)</span> points — the geometry is hiding in that point cloud.</figcaption>
+  </figure>
+</section>
+
+<!-- ================= PART 3 : THE TASK ================= -->
+<section id="task">
+  <span class="part-tag">Part 3 — The task, precisely</span>
+  <h2>What you submit, and how it's scored</h2>
+  <p class="lede read" style="margin-left:0">Strip away the physics and it's a supervised regression with an unusually strict delivery format: a self-contained function that maps points + condition + shape to four numbers per point.</p>
+
+  <h3>Inputs in, fields out</h3>
+  <figure>
+    <div class="pipe">
+      <div class="pnode">
+        <h5>What you're given</h5>
+        <div class="row"><b>coords</b> (n, 2)</div>
+        <div class="row">cell x, y positions</div>
+        <div class="row" style="margin-top:8px"><b>case_features</b> (5,)</div>
+        <div class="row">is_FT, is_NLF,</div>
+        <div class="row">mach, aoa, reynolds</div>
+        <div class="row" style="margin-top:8px"><b>geometry_features</b> (30,)</div>
+        <div class="row">modal shape code</div>
+      </div>
+      <div class="parrow">→</div>
+      <div class="pnode" style="border-color:color-mix(in srgb,var(--flow) 45%,var(--line))">
+        <h5>Your model</h5>
+        <div class="row">a neural operator that</div>
+        <div class="row">reads the shape + condition</div>
+        <div class="row">and evaluates the field</div>
+        <div class="row">at each query point</div>
+        <div class="row" style="margin-top:8px;color:var(--ink-faint)">ships as submission.py</div>
+        <div class="row" style="color:var(--ink-faint)">+ checkpoints.npz</div>
+      </div>
+      <div class="parrow">→</div>
+      <div class="pnode">
+        <h5>What you return</h5>
+        <div class="row"><b>prediction</b> (n, 4)</div>
+        <div class="row" style="margin-top:8px">[:,0] Mach</div>
+        <div class="row">[:,1] CoefPressure</div>
+        <div class="row">[:,2] Pressure</div>
+        <div class="row">[:,3] Temperature</div>
+      </div>
+    </div>
+    <figcaption><span class="fnum">FIG 6</span>The evaluator calls your two functions per test case. Note what you are <em>not</em> given: no mesh connectivity, no surface point list, no airfoil ID — only the flat coordinates and the 30-value code.</figcaption>
+  </figure>
+  <pre><span class="cm"># the exact interface the evaluator drives</span>
+<span class="kw">def</span> load_checkpoint(path): ...
+<span class="kw">def</span> predict(state, coords, case_features, geometry_features):
+    <span class="cm"># coords (n,2) · case_features (5,) · geometry_features (30,)</span>
+    <span class="kw">return</span> prediction   <span class="cm"># shape (n, 4)</span>
+
+<span class="cm"># sandbox: CPU+GPU, no network · 900 s per prediction · zip ≤ 512 MiB</span></pre>
+
+  <h3>The score, and the grading curve</h3>
+  <p>For each field the evaluator computes the <b>relative L<sub>2</sub> error</b> — the size of your mistake divided by the size of the true field — then averages the four, and takes a log:</p>
+  <pre>relative_l2 = ‖pred − truth‖₂ / ‖truth‖₂        <span class="cm"># per field</span>
+mean_rel_l2 = mean(Mach, C_p, Pressure, Temperature)
+score       = <span class="kw">-log10</span>(mean_rel_l2)                 <span class="cm"># higher is better</span></pre>
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="scoreCanvas" height="300"></canvas></div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 7</span>The scoring curve. Below <b>0.7</b> (worse than ~20% error) the challenge grades it a zero. Full marks at <b>1.7</b> (~2% error). Because the scale is logarithmic, each equal step of grade demands you roughly <em>halve</em> the error again — the last stretch toward 2% is the expensive one.</figcaption>
+  </figure>
+  <table class="mtable">
+    <thead><tr><th>Progress</th><th>Grade contribution</th><th class="num">≈ mean rel L₂</th></tr></thead>
+    <tbody>
+      <tr><td>0%</td><td>score 0.70</td><td class="num">~20%</td></tr>
+      <tr><td>25%</td><td>score 0.95</td><td class="num">~11%</td></tr>
+      <tr><td>50%</td><td>score 1.20</td><td class="num">~6%</td></tr>
+      <tr><td>75%</td><td>score 1.45</td><td class="num">~3.5%</td></tr>
+      <tr><td>100%</td><td>score 1.70</td><td class="num">~2%</td></tr>
+    </tbody>
+  </table>
+  <div class="callout">
+    <div class="clabel">The strategic read</div>
+    <p>The mean is over four fields. Pressure and Temperature will land near ~1% almost for free — they drag the mean <em>down</em>. So full marks doesn't need all four at 2%; it needs the two hard fields, <b>C<sub>p</sub> and Mach, at roughly 3% each</b>. That is where every hour of effort should go.</p>
+  </div>
+
+  <div class="callout warn">
+    <div class="clabel">The trap that inflates your local score</div>
+    <p>Each airfoil appears in <b>3 cases</b> (three flight conditions on the same shape). The hidden test set uses <em>unseen shapes</em>. So when you build your own validation split, keep all 3 cases of a shape on the <b>same side</b> — split by airfoil, never by case. Split by case and you'll measure "interpolate a known shape" (easy) and get a happy number that collapses on submission.</p>
+  </div>
+</section>
+
+<!-- ================= PART 4 : APPROACH ================= -->
+<section id="approach">
+  <span class="part-tag">Part 4 — How we tackle it</span>
+  <h2>Encode the shape, think in a small latent, decode the field</h2>
+  <p class="lede read" style="margin-left:0">Your Lecture 10 tells the whole story. Two roads — graphs for irregular geometry, transformers for global mixing — converge on one template. Everything sensible here is a variant of it.</p>
+
+  <figure class="card">
+    <div class="canvas-wrap"><canvas id="epdCanvas" height="300"></canvas></div>
+    <figcaption class="pad" style="padding-top:14px"><span class="fnum">FIG 8</span>The converged recipe: <b>encode</b> the query point cloud + shape code + flight condition into a small set of latent tokens, <b>process</b> those tokens with a transformer (this is where a shock "talks to" the far field), then <b>decode</b> the field back at any query point. Compute is decoupled from the ~25 000 points, so it stays cheap.</figcaption>
+  </figure>
+
+  <h3>The baseline we're committing to: GAOT</h3>
+  <p><b>GAOT</b> — a Geometry-Aware Operator Transformer — is exactly this template with a graph-based, multi-scale encoder that compresses the irregular point cloud into latent tokens. It's the challenge's own hint, it's the lowest-effort of the operator family to get working at our scale, and its geometry-awareness (capacity naturally concentrates where points are dense — near the wall and the shock) is aimed straight at our hardest region. It is the starting model, not just the stretch goal.</p>
+
+  <h3>Your open question: would (AB-)UPT beat GAOT?</h3>
+  <p>Short answer: <b>they're cousins, and on <em>this</em> problem the backbone is unlikely to be what decides your score.</b> Here's the honest breakdown.</p>
+  <div class="cmp">
+    <div class="col lead">
+      <h5>GAOT</h5>
+      <div class="sub">Geometry-Aware Operator Transformer</div>
+      <ul>
+        <li>Multi-scale graph encoder → latent tokens → transformer → decode.</li>
+        <li>Built for PDEs on <em>arbitrary</em> domains; geometry-aware by design.</li>
+        <li>Simplest of the three to stand up at ~25k points.</li>
+        <li>The explicit challenge hint.</li>
+      </ul>
+      <span class="verdict start">Start here</span>
+    </div>
+    <div class="col">
+      <h5>UPT</h5>
+      <div class="sub">Universal Physics Transformer</div>
+      <ul>
+        <li>Same encode→process→decode, with a perceiver-style encoder that folds any input into a <em>small fixed</em> latent set.</li>
+        <li>Its headline strength — decoupling compute from point count — matters most at huge meshes.</li>
+        <li>A very close sibling of GAOT; choice is mostly which implementation you can run.</li>
+      </ul>
+      <span class="verdict maybe">Near-equivalent</span>
+    </div>
+    <div class="col">
+      <h5>AB-UPT</h5>
+      <div class="sub">Anchored-Branched UPT</div>
+      <ul>
+        <li>Newest variant, purpose-built for <em>large-scale aerodynamic surrogates</em> (geometry → fields) — the most task-native inductive bias.</li>
+        <li>Anchored/branched attention is engineered for <b>10⁶–10⁸</b> cells and surface+volume coupling.</li>
+        <li>That machinery is largely dormant at our ~25k points.</li>
+      </ul>
+      <span class="verdict skip">Over-scaled here</span>
+    </div>
+  </div>
+  <div class="callout">
+    <div class="clabel">The verdict, stated plainly</div>
+    <p>AB-UPT is designed for exactly this <em>kind</em> of task, so its biases fit — but its advantage is <b>scale</b>, and we're 40–4000× below the scale it's built for. It won't decisively beat a well-built GAOT <em>because of architecture</em>. With only 6000 samples and a 30-value shape code, the bottleneck isn't model capacity — it's <b>shock handling, geometry conditioning, and loss design</b>. A carefully-tuned GAOT ≈ a carefully-tuned UPT ≈ a carefully-tuned AB-UPT on this leaderboard. So: build GAOT well first; reach for AB-UPT only if you specifically want the aerodynamic-surrogate-native design and can run it in the sandbox — not expecting a free jump in score.</p>
+  </div>
+</section>
+
+<!-- ================= PART 5 : HARD PARTS ================= -->
+<section id="hard">
+  <span class="part-tag">Part 5 — The hard parts</span>
+  <h2>Where this problem fights back</h2>
+  <div class="ideas">
+    <div class="idea"><div class="num">01</div><h5>The shock</h5><p>A near-discontinuity in C<sub>p</sub> and Mach whose position moves with shape and condition. Smooth operators blur it; blur is squared into the dominant chunk of the score.</p></div>
+    <div class="idea"><div class="num">02</div><h5>Two shape languages</h5><p>FT (14 coeffs) and NLF (30 coeffs) live in different bases, delivered as one zero-padded 30-vector. One shared dense layer has to serve two incompatible meanings.</p></div>
+    <div class="idea"><div class="num">03</div><h5>Geometry is a code, not a mesh</h5><p>At test time the shape arrives as 30 numbers plus a bare point cloud — no surface list, no wall distance, no connectivity. You must recover structure from coordinates alone.</p></div>
+    <div class="idea"><div class="num">04</div><h5>Generalize to unseen shapes</h5><p>The test airfoils are new geometries. The model must extrapolate over the shape space, not memorize — which is why the group-by-airfoil split matters so much.</p></div>
+    <div class="idea"><div class="num">05</div><h5>Sandbox limits</h5><p>900 s per prediction, ≤ 512 MiB zipped, no network. The model and weights must be lean, and inference over ~25k points has to be genuinely fast.</p></div>
+    <div class="idea"><div class="num">06</div><h5>The log-scale wall</h5><p>Because the grade is −log₁₀(error), every further grade point costs another halving of error. Getting from 6% to 3% is far harder than 12% to 6%.</p></div>
+  </div>
+</section>
+
+<!-- ================= PART 6 : IDEAS ================= -->
+<section id="ideas">
+  <span class="part-tag">Part 6 — Ideas to attack them</span>
+  <h2>The toolkit, matched to the obstacles</h2>
+  <div class="ideas">
+    <div class="idea"><div class="num">A · shock</div><h5>Fourier features on (x, y)</h5><p>Lift raw coordinates through high-frequency features so the network can represent sharp fronts instead of defaulting to smooth. The single cheapest win — just tune the max frequency to avoid ringing.</p></div>
+    <div class="idea"><div class="num">B · shock</div><h5>Gradient / Sobolev loss</h5><p>Penalize the error in the field's <em>slope</em>, not just its value. Directly discourages blur and sharpens the shock. Physically motivated and cheap.</p></div>
+    <div class="idea"><div class="num">C · metric</div><h5>Balance the four fields</h5><p>Weight the loss so easy near-freestream Pressure/Temperature don't dominate the gradient — steer capacity toward C<sub>p</sub> and Mach, which actually move the score.</p></div>
+    <div class="idea"><div class="num">D · geometry</div><h5>Two shape adapters, one processor</h5><p>Separate small encoders for FT (14→d) and NLF (30→d) writing into one shared embedding. Kills the zero-padding, respects the two bases, keeps all 6000 cases training the shared flow physics.</p></div>
+    <div class="idea"><div class="num">E · geometry</div><h5>Self-computed wall distance</h5><p>The inner ring of coords is the surface — so compute a distance-to-wall feature per point at test time. The single most physically-informative coordinate feature for boundary-layer and shock structure.</p></div>
+    <div class="idea"><div class="num">F · shock</div><h5>Keep locality on decode</h5><p>Decode each point by attending to <em>nearby</em> latent tokens, not one global bottleneck. Density-following tokens put capacity near the wall. This is GAOT's structural edge over the paper's global-autoencoder (which smears the shock).</p></div>
+    <div class="idea"><div class="num">G · easy fields</div><h5>Predict perturbations</h5><p>Model Pressure/Temperature as the deviation from freestream. Stabilizes the easy fields cheaply and frees capacity for the hard two.</p></div>
+    <div class="idea"><div class="num">H · safety</div><h5>Keep a pointwise fallback</h5><p>A plain conditioned MLP (points → 4 fields) is an afternoon of work and near-impossible to break. Worth keeping in reserve as a guaranteed-passing submission if GAOT misbehaves in the sandbox.</p></div>
+  </div>
+</section>
+
+<div class="foot wrap">
+  <hr class="soft">
+  <p><b>On the visuals.</b> The airfoils are real, named geometries drawn from published coordinates: <b>RAE 2822</b> (the canonical transonic-shock airfoil) stands in for the FT/transonic family, and <b>NASA NLF(1)-0416</b> for the natural-laminar-flow family. The dataset's own shapes are POD-generated variants within these same two families. The flow-field heatmaps and the shock slice are <b>physically-shaped illustrations</b>, not solver output — the real fields require the full CFD dataset. Coordinates: UIUC Applied Aerodynamics Group airfoil database. Task, metric and grading details are from the challenge's <span class="mono">submission</span> and <span class="mono">grading</span> specs and the UniFoil dataset paper (NeurIPS 2025).</p>
+</div>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const DPR = Math.min(window.devicePixelRatio||1, 2);
+  const renderers = [];
+  function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- real airfoil coordinates (chord-normalized) ----
+  const RAE_U=[[0,0],[0.000602,0.003165],[0.002408,0.006306],[0.005412,0.009416],[0.009607,0.01248],[0.014984,0.015489],[0.02153,0.018441],[0.029228,0.021348],[0.03806,0.024219],[0.048005,0.027062],[0.059039,0.029874],[0.071136,0.032644],[0.084265,0.03536],[0.098396,0.038011],[0.113495,0.040585],[0.129524,0.043071],[0.146447,0.045457],[0.164221,0.047729],[0.182803,0.049874],[0.20215,0.051885],[0.222215,0.053753],[0.242949,0.05547],[0.264302,0.057026],[0.286222,0.058414],[0.308658,0.059629],[0.331555,0.06066],[0.354858,0.061497],[0.37851,0.062133],[0.402455,0.062562],[0.426635,0.062779],[0.450991,0.062774],[0.475466,0.06253],[0.5,0.062029],[0.524534,0.061254],[0.549009,0.060194],[0.573365,0.058845],[0.597545,0.057218],[0.62149,0.055344],[0.645142,0.053258],[0.668445,0.050993],[0.691342,0.048575],[0.713778,0.046029],[0.735698,0.043377],[0.757051,0.040641],[0.777785,0.037847],[0.79785,0.035017],[0.817197,0.032176],[0.835779,0.029347],[0.853553,0.026554],[0.870476,0.023817],[0.886505,0.021153],[0.901604,0.01858],[0.915735,0.016113],[0.928864,0.013769],[0.940961,0.011562],[0.951995,0.009508],[0.96194,0.007622],[0.970772,0.005915],[0.97847,0.004401],[0.985016,0.003092],[0.990393,0.002001],[0.994588,0.001137],[0.997592,0.00051],[0.999398,0.000128],[1,0]];
+  const RAE_L=[[0,0],[0.000602,-0.00316],[0.002408,-0.006308],[0.005412,-0.009443],[0.009607,-0.012559],[0.014984,-0.015649],[0.02153,-0.018707],[0.029228,-0.021722],[0.03806,-0.024685],[0.048005,-0.027586],[0.059039,-0.030416],[0.071136,-0.03317],[0.084265,-0.035843],[0.098396,-0.038431],[0.113495,-0.040929],[0.129524,-0.043326],[0.146447,-0.04561],[0.164221,-0.047773],[0.182803,-0.049805],[0.20215,-0.051694],[0.222215,-0.053427],[0.242949,-0.054994],[0.264302,-0.056376],[0.286222,-0.057547],[0.308658,-0.058459],[0.331555,-0.059046],[0.354858,-0.059236],[0.37851,-0.058974],[0.402455,-0.058224],[0.426635,-0.056979],[0.450991,-0.055257],[0.475466,-0.053099],[0.5,-0.050563],[0.524534,-0.047719],[0.549009,-0.044642],[0.573365,-0.041397],[0.597545,-0.038043],[0.62149,-0.034631],[0.645142,-0.031207],[0.668445,-0.027814],[0.691342,-0.024495],[0.713778,-0.021289],[0.735698,-0.018232],[0.757051,-0.015357],[0.777785,-0.01269],[0.79785,-0.010244],[0.817197,-0.008027],[0.835779,-0.006048],[0.853553,-0.004314],[0.870476,-0.002829],[0.886505,-0.001592],[0.901604,-0.0006],[0.915735,0.000157],[0.928864,0.000694],[0.940961,0.001033],[0.951995,0.001197],[0.96194,0.001212],[0.970772,0.001112],[0.97847,0.000935],[0.985016,0.000719],[0.990393,0.000497],[0.994588,0.000296],[0.997592,0.000137],[0.999398,0.000035],[1,0]];
+  const NLF_U=[[0,0],[0.00049,0.00403],[0.00509,0.01446],[0.01393,0.02573],[0.02687,0.03729],[0.04383,0.0487],[0.06471,0.05964],[0.08936,0.06984],[0.11761,0.07904],[0.14925,0.08707],[0.18404,0.09374],[0.22169,0.09892],[0.26187,0.10247],[0.30422,0.10425],[0.34839,0.10405],[0.39438,0.10162],[0.44227,0.09729],[0.49172,0.09166],[0.54204,0.08515],[0.59256,0.07801],[0.64262,0.07047],[0.69155,0.06272],[0.73872,0.05493],[0.7835,0.04724],[0.8253,0.03977],[0.86357,0.03265],[0.89779,0.02594],[0.92749,0.01974],[0.95224,0.014],[0.97197,0.00862],[0.98686,0.00398],[0.99656,0.00098],[1,0]];
+  const NLF_L=[[0,0],[0.00073,-0.00439],[0.00709,-0.01154],[0.01956,-0.01883],[0.03708,-0.02594],[0.05933,-0.03254],[0.08609,-0.03847],[0.11708,-0.04361],[0.152,-0.04787],[0.1905,-0.05121],[0.23218,-0.05357],[0.27659,-0.05494],[0.32326,-0.05529],[0.37167,-0.05462],[0.42127,-0.05291],[0.4715,-0.05009],[0.52175,-0.04614],[0.57122,-0.04063],[0.62019,-0.0325],[0.67014,-0.02231],[0.72107,-0.01221],[0.77156,-0.00364],[0.82012,0.00278],[0.86536,0.00667],[0.90576,0.00792],[0.93978,0.00696],[0.96638,0.00478],[0.9852,0.00242],[0.99633,0.00065],[1,0]];
+  function outline(U,L){ return U.concat(L.slice(1).reverse()); }
+  const RAE = outline(RAE_U,RAE_L), NLF = outline(NLF_U,NLF_L);
+
+  // surface y at chordwise x (upper/lower interpolation)
+  function surfY(U,L,x,upper){
+    const arr = upper?U:L;
+    if(x<=0) return 0; if(x>=1) return 0;
+    for(let i=1;i<arr.length;i++){ if(arr[i][0]>=x){ const a=arr[i-1],b=arr[i];
+      const t=(x-a[0])/((b[0]-a[0])||1e-9); return a[1]+t*(b[1]-a[1]); } }
+    return 0;
+  }
+
+  function setup(canvas, h){
+    const w = canvas.parentElement.clientWidth || canvas.clientWidth || 600;
+    canvas.width = w*DPR; canvas.height = h*DPR;
+    canvas.style.height = h+'px';
+    const ctx = canvas.getContext('2d'); ctx.setTransform(DPR,0,0,DPR,0,0);
+    return {ctx,w,h};
+  }
+
+  // map chord coords -> screen, given a transform box
+  function makeMap(w,h,pad,chordFrac,yOff){
+    const cw = w*(chordFrac||0.74);
+    const x0 = (w-cw)/2;
+    const sc = cw; // chord length in px
+    const yc = h*(yOff||0.5);
+    return { X:(x)=>x0 + x*sc, Y:(y)=>yc - y*sc, sc, x0, yc, cw };
+  }
+
+  function pathAirfoil(ctx,pts,map){
+    ctx.beginPath();
+    pts.forEach((p,i)=>{ const X=map.X(p[0]),Y=map.Y(p[1]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y); });
+    ctx.closePath();
+  }
+
+  // ---------- colormaps ----------
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function mixStops(stops,t){
+    t=Math.max(0,Math.min(1,t));
+    for(let i=1;i<stops.length;i++){ if(t<=stops[i][0]){ const a=stops[i-1],b=stops[i];
+      const u=(t-a[0])/((b[0]-a[0])||1e-9);
+      return `rgb(${Math.round(lerp(a[1][0],b[1][0],u))},${Math.round(lerp(a[1][1],b[1][1],u))},${Math.round(lerp(a[1][2],b[1][2],u))})`; } }
+    const last=stops[stops.length-1][1]; return `rgb(${last[0]},${last[1]},${last[2]})`;
+  }
+  const CM = {
+    diverging:(t)=>mixStops([[0,[47,86,151]],[0.5,[244,247,250]],[1,[200,54,42]]],t),      // Cp / Pressure
+    viridis:(t)=>mixStops([[0,[40,50,110]],[0.4,[33,140,141]],[0.7,[93,201,99]],[1,[240,231,80]]],t), // Mach
+    thermal:(t)=>mixStops([[0,[38,70,140]],[0.5,[233,205,120]],[1,[196,64,44]]],t)          // Temperature
+  };
+
+  // ---------- illustrative field model ----------
+  // returns normalized [0..1] value for a field at chord coords (x,y)
+  function fieldModel(x,y,mach,which){
+    // distance above/below surface
+    const upper = y>=0;
+    const ys = surfY(RAE_U,RAE_L,x,upper);
+    let inside=false;
+    if(x>0 && x<1){ if(upper && y< ys) inside = y>surfY(RAE_U,RAE_L,x,false); else if(!upper && y>ys) inside = y<surfY(RAE_U,RAE_L,x,true); }
+    const d = (x>0&&x<1)? Math.abs(y-ys) : Math.hypot(x<0?x:x-1, y);
+    const infl = Math.exp(-d/0.16);                 // decays away from wall
+    const xs = Math.max(0.30, Math.min(0.72, 0.30+(mach-0.75)*2.6)); // shock chordwise pos
+    // upper-surface supersonic pocket: rises from LE, sharp drop at xs
+    let pocket=0;
+    if(upper && x>0.01 && x<1){
+      const rise = Math.min(1,(x)/0.12);
+      const before = x<xs ? 1 : Math.exp(-(x-xs)/0.05);
+      const drop = x>=xs ? 0.35 : 1;
+      pocket = rise*before*drop;
+    }
+    // leading-edge stagnation (high pressure, low speed)
+    const stag = Math.exp(-(Math.hypot(x-0.004,y)/0.05));
+    let v;
+    if(which==='mach'){
+      const local = mach*(1 + 0.9*infl*pocket) - 0.9*stag*mach;
+      v = (local-0.2)/(1.35-0.2);
+    } else if(which==='cp'){
+      // Cp: strongly negative under pocket, +1 at stagnation
+      const cp = -1.7*infl*pocket + 1.0*stag - 0.05;
+      v = (cp+2.0)/3.0; // map [-2,1] -> [0,1]
+    } else if(which==='pressure'){
+      const pr = -0.9*infl*pocket + 1.0*stag;
+      v = (pr+1.1)/2.1;
+    } else { // temperature
+      const tp = 1.0*stag - 0.5*infl*pocket + (x>=xs&&upper?0.25*Math.exp(-(x-xs)/0.06):0);
+      v = (tp+0.6)/1.7;
+    }
+    return {v:Math.max(0,Math.min(1,v)), inside};
+  }
+
+  function drawFieldPanel(canvas,which,mach,label){
+    const {ctx,w,h}=setup(canvas,canvas._h||180);
+    ctx.clearRect(0,0,w,h);
+    const map=makeMap(w,h,10,0.82,0.52);
+    const cmap = which==='mach'?CM.viridis : which==='temperature'?CM.thermal : CM.diverging;
+    const step=3;
+    for(let px=0;px<w;px+=step){
+      for(let py=0;py<h;py+=step){
+        const cx=(px-map.x0)/map.sc;
+        const cy=(map.yc-py)/map.sc;
+        if(cx<-0.35||cx>1.4||Math.abs(cy)>0.62){ continue; }
+        const r=fieldModel(cx,cy,mach,which);
+        if(r.inside) continue;
+        ctx.fillStyle=cmap(r.v);
+        ctx.fillRect(px,py,step,step);
+      }
+    }
+    // airfoil silhouette
+    pathAirfoil(ctx,RAE,map);
+    ctx.fillStyle=css('--panel'); ctx.fill();
+    ctx.lineWidth=1.2; ctx.strokeStyle=css('--ink'); ctx.stroke();
+    // shock marker on upper surface
+    const xs=Math.max(0.30,Math.min(0.72,0.30+(mach-0.75)*2.6));
+    const ysu=surfY(RAE_U,RAE_L,xs,true);
+    ctx.strokeStyle=css('--shock'); ctx.lineWidth=1.6; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(map.X(xs),map.Y(ysu)); ctx.lineTo(map.X(xs),map.Y(ysu+0.22)); ctx.stroke();
+    ctx.setLineDash([]);
+    // label chip
+    ctx.font='600 12px '+css('--font-display').replace(/"/g,'');
+    ctx.fillStyle=css('--ink-faint');
+  }
+
+  // ---------- FIG: hero ----------
+  function drawHero(){
+    const c=document.getElementById('heroCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,340);
+    ctx.clearRect(0,0,w,h);
+    const map=makeMap(w,h,10,0.62,0.54);
+    // faint field wash (mach) behind
+    const step=4;
+    for(let px=0;px<w;px+=step){ for(let py=0;py<h;py+=step){
+      const cx=(px-map.x0)/map.sc, cy=(map.yc-py)/map.sc;
+      if(Math.abs(cy)>0.5||cx<-0.4||cx>1.5) continue;
+      const r=fieldModel(cx,cy,0.8,'mach'); if(r.inside)continue;
+      ctx.globalAlpha=0.5; ctx.fillStyle=CM.viridis(r.v); ctx.fillRect(px,py,step,step); ctx.globalAlpha=1;
+    }}
+    // streamlines
+    ctx.strokeStyle=css('--flow-2'); ctx.globalAlpha=0.5; ctx.lineWidth=1;
+    for(let k=-4;k<=4;k++){ const y0=k*0.09; ctx.beginPath();
+      for(let x=-0.4;x<=1.45;x+=0.02){ let yy=y0; const ys=surfY(RAE_U,RAE_L,Math.max(0,Math.min(1,x)), y0>=0);
+        if(x>0&&x<1){ const bend=Math.exp(-Math.abs(y0)/0.18)*ys; yy=y0 + bend*(1-Math.abs(y0)/0.5); }
+        const X=map.X(x),Y=map.Y(yy); x<-0.39?ctx.moveTo(X,Y):ctx.lineTo(X,Y);
+      } ctx.stroke(); }
+    ctx.globalAlpha=1;
+    // airfoil
+    pathAirfoil(ctx,RAE,map); ctx.fillStyle=css('--panel'); ctx.fill();
+    ctx.lineWidth=1.6; ctx.strokeStyle=css('--ink'); ctx.stroke();
+    // shock line + label
+    const xs=0.53, ysu=surfY(RAE_U,RAE_L,xs,true);
+    ctx.strokeStyle=css('--shock'); ctx.lineWidth=2; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(map.X(xs),map.Y(ysu)); ctx.lineTo(map.X(xs),map.Y(ysu+0.26)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=css('--shock'); ctx.font='700 12px '+fam(); ctx.textAlign='center';
+    ctx.fillText('SHOCK', map.X(xs), map.Y(ysu+0.30));
+    ctx.textAlign='left'; ctx.fillStyle=css('--ink-faint'); ctx.font='600 12px '+fam();
+    ctx.fillText('M ≈ 0.80  ·  transonic', map.X(-0.36), map.Y(-0.42));
+  }
+  function fam(){ return css('--font-display').replace(/"/g,'')||'sans-serif'; }
+
+  // ---------- FIG 1: anatomy ----------
+  function drawAnatomy(){
+    const c=document.getElementById('anatomyCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,320);
+    ctx.clearRect(0,0,w,h);
+    const map=makeMap(w,h,10,0.62,0.5);
+    // AoA freestream arrows
+    ctx.strokeStyle=css('--flow'); ctx.fillStyle=css('--flow'); ctx.lineWidth=1.4;
+    const aoa=6*Math.PI/180;
+    for(let k=-2;k<=2;k++){ const y=k*0.13; const x1=-0.42,x2=-0.18;
+      const X1=map.X(x1),Y1=map.Y(y+ x1*Math.tan(-aoa)), X2=map.X(x2),Y2=map.Y(y+ x2*Math.tan(-aoa));
+      ctx.beginPath(); ctx.moveTo(X1,Y1); ctx.lineTo(X2,Y2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(X2,Y2); ctx.lineTo(X2-6,Y2-3); ctx.lineTo(X2-6,Y2+3); ctx.closePath(); ctx.fill();
+    }
+    // chord line
+    ctx.strokeStyle=css('--ink-faint'); ctx.setLineDash([5,4]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(map.X(0),map.Y(0)); ctx.lineTo(map.X(1),map.Y(0)); ctx.stroke(); ctx.setLineDash([]);
+    // camber line
+    ctx.strokeStyle=css('--shock'); ctx.lineWidth=1.5; ctx.beginPath();
+    for(let x=0;x<=1;x+=0.02){ const yc=(surfY(RAE_U,RAE_L,x,true)+surfY(RAE_U,RAE_L,x,false))/2;
+      const X=map.X(x),Y=map.Y(yc); x?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke();
+    // airfoil
+    pathAirfoil(ctx,RAE,map); ctx.fillStyle=css('--panel-3'); ctx.fill();
+    ctx.strokeStyle=css('--ink'); ctx.lineWidth=1.6; ctx.stroke();
+    // labels
+    ctx.font='600 12px '+fam(); ctx.fillStyle=css('--ink');
+    function dot(x,y,txt,dx,dy,col){ ctx.fillStyle=col||css('--ink-soft');
+      ctx.beginPath(); ctx.arc(map.X(x),map.Y(y),3,0,7); ctx.fill();
+      ctx.fillStyle=css('--ink'); ctx.fillText(txt,map.X(x)+dx,map.Y(y)+dy); }
+    dot(0,0,'Leading edge',8,-8,css('--flow'));
+    dot(1,0,'Trailing edge',-88,-8,css('--flow'));
+    ctx.fillStyle=css('--ink-faint'); ctx.fillText('chord',map.X(0.5)-16,map.Y(0)+16);
+    ctx.fillStyle=css('--shock'); ctx.fillText('camber line',map.X(0.36),map.Y(surfY(RAE_U,RAE_L,0.36,true)/2)-6);
+    ctx.fillStyle=css('--flow'); ctx.fillText('freestream + AoA',map.X(-0.42),map.Y(0.30));
+  }
+
+  // ---------- FIG 2: shock slice ----------
+  function drawShockSlice(){
+    const c=document.getElementById('shockCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,300);
+    ctx.clearRect(0,0,w,h);
+    const padL=54,padR=20,padT=24,padB=40;
+    const X=(t)=>padL+t*(w-padL-padR);
+    const Y=(v)=>padT+(1-v)*(h-padT-padB); // v in 0..1 (Cp mapped)
+    // axes
+    ctx.strokeStyle=css('--line'); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(padL,padT); ctx.lineTo(padL,h-padB); ctx.lineTo(w-padR,h-padB); ctx.stroke();
+    ctx.fillStyle=css('--ink-faint'); ctx.font='600 11px '+fam();
+    ctx.fillText('x / chord',(w)/2-18,h-12);
+    ctx.save(); ctx.translate(16,h/2+20); ctx.rotate(-Math.PI/2); ctx.fillText('−C_p  (suction →)',0,0); ctx.restore();
+    // true (sharp) curve
+    const xs=0.55;
+    function truCp(t){ // returns 0..1 (higher=more suction)
+      if(t<0.02) return 0.15;
+      if(t<xs){ return 0.35+0.5*Math.min(1,(t-0.02)/0.12) - 0.15*(t-0.02); }
+      return 0.28*Math.exp(-(t-xs)/0.25)+0.12;
+    }
+    function blurCp(t){ // smoothed version
+      let s=0,n=0; for(let dd=-0.06;dd<=0.06;dd+=0.01){ s+=truCp(Math.max(0,Math.min(1,t+dd))); n++; } return s/n; }
+    // blurred (network) first
+    ctx.strokeStyle=css('--flow'); ctx.lineWidth=2.4; ctx.beginPath();
+    for(let t=0;t<=1;t+=0.005){ const px=X(t),py=Y(blurCp(t)); t?ctx.lineTo(px,py):ctx.moveTo(px,py);} ctx.stroke();
+    // true
+    ctx.strokeStyle=css('--shock'); ctx.lineWidth=2.4; ctx.beginPath();
+    for(let t=0;t<=1;t+=0.004){ const px=X(t),py=Y(truCp(t)); t?ctx.lineTo(px,py):ctx.moveTo(px,py);} ctx.stroke();
+    // shock marker
+    ctx.strokeStyle=css('--ink-faint'); ctx.setLineDash([3,3]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(X(xs),padT); ctx.lineTo(X(xs),h-padB); ctx.stroke(); ctx.setLineDash([]);
+    // legend
+    ctx.font='700 12px '+fam();
+    ctx.fillStyle=css('--shock'); ctx.fillText('■ true field (sharp)',w-190,padT+4);
+    ctx.fillStyle=css('--flow'); ctx.fillText('■ network guess (blurred)',w-190,padT+22);
+  }
+
+  // ---------- FIG 3: four fields ----------
+  function buildFields(){
+    const grid=document.getElementById('fieldGrid'); if(!grid) return;
+    const specs=[['mach','Mach','local M','hard'],['cp','Pressure coefficient','C_p','hard'],
+                 ['pressure','Pressure','p','easy'],['temperature','Temperature','T','easy']];
+    specs.forEach(([which,name,varn,diff])=>{
+      const cell=document.createElement('div'); cell.className='field-cell';
+      const cw=document.createElement('div'); cw.className='canvas-wrap';
+      const cv=document.createElement('canvas'); cv._h=190; cw.appendChild(cv); cell.appendChild(cw);
+      const meta=document.createElement('div'); meta.className='meta';
+      meta.innerHTML=`<div class="fname">${name} <span class="fvar">${varn}</span></div>
+        <div class="tags"><span class="tag ${diff==='hard'?'hard':'easy'}">${diff==='hard'?'hard · drives the score':'easy · near freestream'}</span></div>`;
+      cell.appendChild(meta); grid.appendChild(cell);
+      renderers.push(()=>drawFieldPanel(cv,which,0.80,name));
+    });
+  }
+
+  // ---------- FIG 4: family compare ----------
+  let famMode='both';
+  function drawFamily(){
+    const c=document.getElementById('familyCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,330);
+    ctx.clearRect(0,0,w,h);
+    const map=makeMap(w,h,10,0.7,0.5);
+    // chord ref
+    ctx.strokeStyle=css('--line'); ctx.setLineDash([4,4]); ctx.beginPath();
+    ctx.moveTo(map.X(0),map.Y(0)); ctx.lineTo(map.X(1),map.Y(0)); ctx.stroke(); ctx.setLineDash([]);
+    function draw(pts,col,fill){ pathAirfoil(ctx,pts,map);
+      ctx.fillStyle=fill; ctx.globalAlpha=0.16; ctx.fill(); ctx.globalAlpha=1;
+      ctx.strokeStyle=col; ctx.lineWidth=2; ctx.stroke(); }
+    if(famMode!=='nlf') draw(RAE,css('--flow'),css('--flow'));
+    if(famMode!=='ft')  draw(NLF,css('--supersonic'),css('--supersonic'));
+    ctx.font='700 12px '+fam();
+    if(famMode!=='nlf'){ ctx.fillStyle=css('--flow'); ctx.fillText('FT · RAE 2822 · 12.1% thick · 14 coeffs',map.X(0.02),map.Y(-0.22)); }
+    if(famMode!=='ft'){ ctx.fillStyle=css('--supersonic'); ctx.fillText('NLF · NLF(1)-0416 · 16% thick · 30 coeffs',map.X(0.02),map.Y(0.24)); }
+  }
+  function wireFamily(){
+    const b=document.getElementById('famBoth'),f=document.getElementById('famFT'),n=document.getElementById('famNLF');
+    if(!b) return;
+    function set(m){ famMode=m; [['both',b],['ft',f],['nlf',n]].forEach(([k,el])=>el.setAttribute('aria-pressed', k===m)); drawFamily(); }
+    b.onclick=()=>set('both'); f.onclick=()=>set('ft'); n.onclick=()=>set('nlf');
+  }
+
+  // ---------- FIG 5: O-grid ----------
+  function drawMesh(){
+    const c=document.getElementById('meshCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,360);
+    ctx.clearRect(0,0,w,h);
+    const map=makeMap(w,h,10,0.46,0.5);
+    // build O-grid: for each layer blend airfoil outline -> big circle
+    const N=110; // angular
+    const layers=16;
+    const base=[]; // resample outline to N points param by angle around centroid
+    const cx=0.5, cyc=0.0;
+    for(let i=0;i<N;i++){ const a=i/N*Math.PI*2;
+      // ray from center, find outline intersection approx by sampling outline param
+      base.push(a);
+    }
+    // sample outline as function of angle
+    function outlinePt(ang){
+      // march along outline, pick point whose angle from center is closest
+      let best=null,bd=1e9;
+      for(let k=0;k<RAE.length;k++){ const p=RAE[k]; const pa=Math.atan2(p[1]-cyc,p[0]-cx);
+        let da=Math.abs(pa-ang); da=Math.min(da,Math.PI*2-da); if(da<bd){bd=da;best=p;} }
+      return best;
+    }
+    const Rout=0.62;
+    const grid=[];
+    for(let i=0;i<N;i++){ const ang=i/N*Math.PI*2; const p=outlinePt(ang);
+      const col=[];
+      for(let l=0;l<=layers;l++){ const t=Math.pow(l/layers,1.7); // stretch outward
+        const ox=cx+Math.cos(ang)*Rout, oy=cyc+Math.sin(ang)*Rout;
+        col.push([ p[0]+(ox-p[0])*t, p[1]+(oy-p[1])*t ]); }
+      grid.push(col);
+    }
+    ctx.lineWidth=0.5; ctx.strokeStyle=css('--flow-2'); ctx.globalAlpha=0.5;
+    // circumferential rings
+    for(let l=0;l<=layers;l+=1){ ctx.beginPath();
+      for(let i=0;i<=N;i++){ const p=grid[i%N][l]; const X=map.X(p[0]),Y=map.Y(p[1]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke(); }
+    // radial lines
+    for(let i=0;i<N;i+=2){ ctx.beginPath();
+      for(let l=0;l<=layers;l++){ const p=grid[i][l]; const X=map.X(p[0]),Y=map.Y(p[1]); l?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke(); }
+    ctx.globalAlpha=1;
+    // airfoil solid
+    pathAirfoil(ctx,RAE,map); ctx.fillStyle=css('--ink'); ctx.fill();
+    ctx.font='600 12px '+fam(); ctx.fillStyle=css('--ink-faint');
+    ctx.fillText('dense near the wall',map.X(0.2),map.Y(-Rout-0.03));
+    ctx.fillText('stretched toward the far field',map.X(0.1),map.Y(Rout+0.06));
+  }
+
+  // ---------- FIG 7: score curve ----------
+  function drawScore(){
+    const c=document.getElementById('scoreCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,300);
+    ctx.clearRect(0,0,w,h);
+    const padL=52,padR=22,padT=22,padB=42;
+    // x: mean rel L2 from 0.30 to 0.01 (log), y: score
+    const emin=0.01,emax=0.35;
+    const lx=(e)=>Math.log10(e);
+    const X=(e)=> padL + (lx(emax)-lx(e))/(lx(emax)-lx(emin))*(w-padL-padR);
+    const smin=0.4,smax=1.9;
+    const Y=(s)=> padT + (1-(s-smin)/(smax-smin))*(h-padT-padB);
+    // grid + axis
+    ctx.strokeStyle=css('--line'); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(padL,padT); ctx.lineTo(padL,h-padB); ctx.lineTo(w-padR,h-padB); ctx.stroke();
+    ctx.fillStyle=css('--ink-faint'); ctx.font='600 11px '+fam();
+    [0.20,0.10,0.05,0.03,0.02].forEach(e=>{ const px=X(e);
+      ctx.strokeStyle=css('--line'); ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(px,padT); ctx.lineTo(px,h-padB); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillText((e*100)+'%', px-10, h-padB+16); });
+    ctx.save(); ctx.translate(15,h/2); ctx.rotate(-Math.PI/2); ctx.fillText('score = −log₁₀(error)',0,0); ctx.restore();
+    // curve score=-log10(e)
+    ctx.strokeStyle=css('--flow'); ctx.lineWidth=2.6; ctx.beginPath();
+    for(let e=emax;e>=emin;e-=0.002){ const s=-Math.log10(e); const px=X(e),py=Y(s); e===emax?ctx.moveTo(px,py):ctx.lineTo(px,py);} ctx.stroke();
+    // thresholds 0.7 and 1.7
+    function band(s,col,txt){ const py=Y(s);
+      ctx.strokeStyle=col; ctx.setLineDash([5,4]); ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.moveTo(padL,py); ctx.lineTo(w-padR,py); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle=col; ctx.font='700 11px '+fam(); ctx.fillText(txt, w-padR-150, py-5); }
+    band(0.7,css('--shock'),'0.70 — below this = 0');
+    band(1.7,css('--good'),'1.70 — full marks (~2%)');
+    // marker dots for FT paper range 4%..13%
+    ctx.fillStyle=css('--supersonic');
+    [0.13,0.04].forEach(e=>{ const s=-Math.log10(e); ctx.beginPath(); ctx.arc(X(e),Y(s),3.5,0,7); ctx.fill(); });
+    ctx.fillStyle=css('--ink-faint'); ctx.font='600 10px '+fam();
+    ctx.fillText('paper baseline range', X(0.09)-30, Y(-Math.log10(0.09))-10);
+  }
+
+  // ---------- FIG 8: encode-process-decode ----------
+  function drawEPD(){
+    const c=document.getElementById('epdCanvas'); if(!c) return;
+    const {ctx,w,h}=setup(c,300);
+    ctx.clearRect(0,0,w,h);
+    const cy=h*0.5;
+    const boxes=[
+      {x:0.06,wf:0.20,t:'ENCODE',s:'points + shape code\n→ few latent tokens',col:css('--flow')},
+      {x:0.40,wf:0.20,t:'PROCESS',s:'transformer over tokens\nshock ↔ far field',col:css('--shock')},
+      {x:0.74,wf:0.20,t:'DECODE',s:'query any point\n→ 4 fields',col:css('--good')}
+    ];
+    // left: point cloud
+    ctx.fillStyle=css('--ink-faint');
+    for(let i=0;i<70;i++){ const a=Math.random()*7, r=0.02+Math.random()*0.09;
+      const x=(0.02+0.14*Math.random()), y=cy/h-0.5+ (Math.random()-0.5)*0.5;
+    }
+    boxes.forEach((b,i)=>{
+      const bx=b.x*w, bw=b.wf*w, bh=h*0.5, by=cy-bh/2;
+      ctx.fillStyle=css('--panel-2'); ctx.strokeStyle=b.col; ctx.lineWidth=1.6;
+      roundRect(ctx,bx,by,bw,bh,10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle=b.col; ctx.font='700 13px '+fam(); ctx.textAlign='center';
+      ctx.fillText(b.t,bx+bw/2,by+26);
+      ctx.fillStyle=css('--ink-soft'); ctx.font='600 11px '+fam();
+      b.s.split('\n').forEach((ln,k)=>ctx.fillText(ln,bx+bw/2,by+48+k*16));
+      // token dots
+      ctx.fillStyle=b.col; for(let k=0;k<5;k++){ ctx.beginPath(); ctx.arc(bx+bw/2-32+k*16,by+bh-18,3,0,7); ctx.fill(); }
+      if(i<boxes.length-1){ const nx=boxes[i+1].x*w; ctx.strokeStyle=css('--ink-faint'); ctx.lineWidth=1.6;
+        ctx.beginPath(); ctx.moveTo(bx+bw+4,cy); ctx.lineTo(nx-4,cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(nx-4,cy); ctx.lineTo(nx-11,cy-4); ctx.lineTo(nx-11,cy+4); ctx.closePath(); ctx.fillStyle=css('--ink-faint'); ctx.fill(); }
+    });
+    ctx.textAlign='left';
+  }
+  function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+  // ---------- register + theme handling ----------
+  function renderAll(){
+    drawHero(); drawAnatomy(); drawShockSlice(); drawFamily(); drawMesh(); drawScore(); drawEPD();
+    renderers.forEach(fn=>{try{fn();}catch(e){}});
+  }
+  function init(){
+    buildFields(); wireFamily(); renderAll();
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+  let rt; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(renderAll,150); });
+  // theme change -> recolor canvases
+  const mo=new MutationObserver(()=>renderAll());
+  mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',renderAll);
+})();
+</script>
+</body>
+</html>
