@@ -2,3 +2,10 @@ airfoil_challenge_dataset/*
 .history
 airfoil_view.html
 *.pyc
+__pycache__/
+cache/
+checkpoints/
+logs/
+*.zip
+submission_build/
+.ipynb_checkpoints/
