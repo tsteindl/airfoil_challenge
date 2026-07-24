@@ -22,17 +22,32 @@ Per-run numbers are in [`RESULTS.md`](RESULTS.md).
 Inference is 45 ms/case, so a 600-case test set takes ~27 s of the 900 s budget, and the
 zip is 23 MB of the 512 MiB cap.
 
-## Branches
+## Architectures
 
-| branch | approach |
-|---|---|
-| `main` | dataset, handoff, explainer — no model |
-| `gaot` | this one: GAOT (MAGNO encode → ViT process → MAGNO decode), body-fitted latent grid |
-| `upt` | planned: UPT / AB-UPT variant of the same encode→process→decode template |
+Both live on this branch, selected by `Config.arch` and registered in
+[`gaot/arch.py`](gaot/arch.py). They share the featurisation, conditioning, physics-tied
+heads, split, loss, training loop and export path, so a comparison isolates exactly one
+variable: **what the latent representation is.**
 
-Everything model-specific lives under `gaot/`, so a sibling branch can swap `model.py`
-and reuse the cache, the split, the metric loss and the whole export/validation path
-unchanged.
+| | `gaot` ([`model.py`](gaot/model.py)) | `upt` ([`upt.py`](gaot/upt.py)) |
+|---|---|---|
+| latent | regular grid in body-fitted `(s, η)` | unordered set of N tokens |
+| encode | multiscale scatter-pool into grid cells | perceiver cross-attention from learned queries |
+| process | ViT over the grid | transformer over the token set |
+| decode | local 3×3 stencil | global cross-attention to all tokens |
+
+The trade is locality against freedom: GAOT's latent is pinned to physical space so a
+query only reads its own neighbourhood (good for keeping a shock sharp, but resolution is
+fixed by the grid); UPT's is unanchored and globally read, so capacity can go where the
+physics is hard rather than where the mesh happens to be fine — at the risk of smearing
+fronts through a global bottleneck.
+
+UPT's hierarchical **supernode pooling is deliberately omitted**: it exists to make
+encoding tractable at 10⁶–10⁸ mesh points, and at ~25 k the perceiver can attend to the
+cloud directly. Adding it would buy compute we don't need at the cost of approximation
+error — the same reasoning the handoff applied to AB-UPT's scaling machinery (§5).
+
+Adding a third architecture means a new model file plus one entry in `arch.py`.
 
 ## Layout
 
@@ -41,12 +56,17 @@ gaot/bodyfit.py       body-fitted (s, eta) coordinates from a bare point cloud
 gaot/preprocess.py    46 GB of CGNS -> ~2 GB fp16 cache        (~3.5 min, once)
 gaot/data.py          GPU-resident tensors, split by airfoil, mirror augmentation
 gaot/model.py         the GAOT network and its physics-tied heads
+gaot/upt.py           the UPT variant (reuses GAOT's blocks, conditioning and heads)
+gaot/arch.py          architecture registry used by the trainer and the exporter
 gaot/losses.py        relative L2 - the competition metric, used directly as the loss
 gaot/train.py         training loop, EMA, checkpointing
 gaot/evaluate.py      full-field held-out scoring
-gaot/numpy_forward.py torch-free forward pass for the submission fallback
-gaot/export.py        -> submission.zip
+gaot/numpy_forward.py torch-free forward pass for the submission fallback (GAOT)
+gaot/numpy_upt.py     ... and for UPT
+gaot/export.py        -> submission.zip, architecture-aware
 tools/check_submission.py   offline validator
+tools/overnight.py    two long GAOT runs, export the best
+tools/train_upt.py    the matched UPT run, export the best of all architectures
 ```
 
 ## Running it

@@ -20,8 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-NUMPY_MODULES = ("gaot/bodyfit.py", "gaot/features.py", "gaot/numpy_forward.py")
-TORCH_MODULE = "gaot/model.py"
+BASE_NUMPY_MODULES = ("gaot/bodyfit.py", "gaot/features.py")
 
 TORCH_GUARD = '''
 
@@ -68,6 +67,22 @@ RUNTIME = '''
 # submission interface
 # =================================================================================
 _GAMMA = 1.4
+_ARCH = "__ARCH__"
+_MODEL_ARGS = {
+    "gaot": ("dim", "n_blocks", "n_heads", "n_eta", "n_s", "patch"),
+    "upt": ("dim", "n_blocks", "n_heads", "n_latent"),
+}
+
+
+def _build_torch_model(cfg):
+    """Only the embedded architecture's class exists, so resolve it at call time."""
+    cls = globals()["UPT" if _ARCH == "upt" else "GAOT"]
+    return cls(code_dropout=0.0, **{k: cfg[k] for k in _MODEL_ARGS[_ARCH] if k in cfg})
+
+
+def _run_numpy(weights, cfg, *args):
+    fn = globals()["numpy_forward_upt" if _ARCH == "upt" else "numpy_forward"]
+    return fn(weights, cfg, *args)
 
 
 def _load_npz(path):
@@ -84,10 +99,7 @@ def load_checkpoint(path):
     state = {"cfg": cfg, "stats": stats, "weights": weights, "backend": "numpy"}
     if _HAS_TORCH:
         try:
-            model = GAOT(
-                dim=cfg["dim"], n_blocks=cfg["n_blocks"], n_heads=cfg["n_heads"],
-                n_eta=cfg["n_eta"], n_s=cfg["n_s"], patch=cfg["patch"], code_dropout=0.0,
-            )
+            model = _build_torch_model(cfg)
             model.load_state_dict(
                 {k: torch.from_numpy(v.astype(np.float32)) for k, v in weights.items()}
             )
@@ -129,14 +141,23 @@ def predict(state, coords, case_features, geometry_features):
             out = state["model"](t(xy), t(point), t(case), t(code), t(surf))
         out = out[0].float().cpu().numpy()
     else:
-        out = numpy_forward(state["weights"], state["cfg"], xy, point, case, code, surf)[0]
+        out = _run_numpy(state["weights"], state["cfg"], xy, point, case, code, surf)[0]
     return np.ascontiguousarray(out.astype(np.float64))
 '''
 
 
 def _strip_imports(src: str) -> str:
-    """Drop imports the generated header already provides (``__future__`` must be first)."""
-    drop = r"^(from __future__ import annotations|import math|import numpy as np|import torch(\.\w+)?( as \w+)?|from gaot[\w.]* import .*)\n"
+    """Drop imports the generated header already provides (``__future__`` must be first).
+
+    Everything ends up in one module namespace, so cross-module ``from gaot...`` imports
+    have to go - including the parenthesised multi-line form, which would otherwise leave
+    its dangling name list behind as a syntax error.
+    """
+    src = re.sub(r"^from gaot[\w.]* import \([^)]*\)\n", "", src, flags=re.M)
+    drop = (
+        r"^(from __future__ import annotations|import math|import numpy as np"
+        r"|import torch(\.\w+)?( as \w+)?|from gaot[\w.]* import .*)\n"
+    )
     return re.sub(drop, "", src, flags=re.M)
 
 
@@ -155,15 +176,21 @@ def export_npz(ckpt: dict, out_path: str | Path) -> Path:
     return out_path
 
 
-def render_submission_py(repo_root: str | Path = ".") -> str:
-    """Concatenate the live module sources with the runtime section."""
+def render_submission_py(repo_root: str | Path = ".", arch: str = "gaot") -> str:
+    """Concatenate the live module sources for ``arch`` with the runtime section."""
+    from gaot.arch import NUMPY_SOURCES, SOURCES
+
     repo_root = Path(repo_root)
     banner = lambda m: f"\n\n# {'=' * 79}\n# embedded verbatim from {m}\n# {'=' * 79}\n"
+    read = lambda m: _strip_imports((repo_root / m).read_text())
+
     parts = [HEADER]
-    for mod in NUMPY_MODULES:
-        parts += [banner(mod), _strip_imports((repo_root / mod).read_text())]
-    parts += [TORCH_GUARD, _indent(_strip_imports((repo_root / TORCH_MODULE).read_text()))]
-    parts.append(RUNTIME)
+    for mod in BASE_NUMPY_MODULES + tuple(NUMPY_SOURCES[arch]):
+        parts += [banner(mod), read(mod)]
+    parts.append(TORCH_GUARD)
+    for mod in SOURCES[arch]:
+        parts += [_indent(banner(mod)), _indent(read(mod))]
+    parts.append(RUNTIME.replace("__ARCH__", arch))
     return "".join(parts)
 
 
@@ -177,9 +204,11 @@ def build_submission(
     out_dir.mkdir(parents=True, exist_ok=True)
     ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
 
+    arch = ckpt["config"].get("arch", "gaot")
     npz = export_npz(ckpt, out_dir / "checkpoints.npz")
     py = out_dir / "submission.py"
-    py.write_text(render_submission_py(repo_root))
+    py.write_text(render_submission_py(repo_root, arch))
+    print(f"architecture: {arch}")
 
     zip_path = out_dir / zip_name
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:

@@ -16,20 +16,22 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from gaot.arch import build_model
 from gaot.data import AirfoilData
 from gaot.evaluate import evaluate, format_eval
 from gaot.losses import metric_loss, warmup_mse
-from gaot.model import GAOT
 
 
 @dataclass
 class Config:
+    arch: str = "gaot"  # see gaot.arch.MODELS
     dim: int = 256
     n_blocks: int = 8
     n_heads: int = 8
-    n_eta: int = 24
+    n_eta: int = 24  # gaot: latent grid
     n_s: int = 96
     patch: int = 2
+    n_latent: int = 256  # upt: latent token count
     code_dropout: float = 0.25
 
     steps: int = 6000
@@ -86,14 +88,11 @@ def train(
     if verbose:
         print(data.summary())
 
-    model = GAOT(
-        dim=cfg.dim, n_blocks=cfg.n_blocks, n_heads=cfg.n_heads, n_eta=cfg.n_eta,
-        n_s=cfg.n_s, patch=cfg.patch, code_dropout=cfg.code_dropout,
-    ).to(device)
+    model = build_model(cfg).to(device)
     ema = copy.deepcopy(model).eval().requires_grad_(False)
     n_par = sum(p.numel() for p in model.parameters())
     if verbose:
-        print(f"{cfg.tag}: {n_par / 1e6:.2f}M parameters")
+        print(f"{cfg.tag}: {cfg.arch}, {n_par / 1e6:.2f}M parameters")
 
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     weights = torch.tensor(cfg.field_weights, device=device)
@@ -174,10 +173,7 @@ def load_checkpoint(path, device="cuda"):
     """Rebuild the model and its history from disk - no training required."""
     ck = torch.load(path, map_location=device, weights_only=False)
     cfg = Config(**ck["config"])
-    model = GAOT(
-        dim=cfg.dim, n_blocks=cfg.n_blocks, n_heads=cfg.n_heads, n_eta=cfg.n_eta,
-        n_s=cfg.n_s, patch=cfg.patch, code_dropout=cfg.code_dropout,
-    ).to(device)
+    model = build_model(cfg).to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
     return {"model": model, "config": cfg, "stats": ck["stats"],
