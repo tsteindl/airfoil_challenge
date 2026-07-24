@@ -8,6 +8,20 @@ Start with **`gaot_airfoil.ipynb`** — it runs the whole pipeline and every hea
 cached, so a fresh run reloads rather than recomputes. Design rationale is in
 [`CHALLENGE4_HANDOFF.md`](CHALLENGE4_HANDOFF.md).
 
+## Result
+
+**Held-out score 1.5568** — 1200 cases on 400 geometries never seen in training, scored on
+every cell with the evaluator's own formula. That is ~86% of the grade band (0.70 → 1.70).
+Per-run numbers are in [`RESULTS.md`](RESULTS.md).
+
+| | Mach | Cp | Pressure | Temperature | mean rel L2 | score |
+|---|---|---|---|---|---|---|
+| freestream baseline | 0.645 | 1.000 | 0.228 | 0.076 | 0.4864 | 0.313 |
+| **GAOT** (12.5 M par, 24.5 min) | **0.0359** | **0.0571** | **0.0128** | **0.0053** | **0.0277** | **1.5568** |
+
+Inference is 45 ms/case, so a 600-case test set takes ~27 s of the 900 s budget, and the
+zip is 23 MB of the 512 MiB cap.
+
 ## Branches
 
 | branch | approach |
@@ -78,3 +92,28 @@ per-point functions of the cloud as a set. `check_submission.py` asserts this by
 featuriser is provably the one the weights were trained against. It uses torch/GPU when
 importable and a pure-NumPy forward pass otherwise — the sandbox promises GPU access but
 never promises torch.
+
+Two limitations worth knowing:
+
+- **The fallback surface reconstruction is not exact everywhere.** Measured on 80 random
+  geometries it reproduces the fast path exactly for ~88%, lands within 0.002 in `eta`
+  (a few percent of one latent cell — no practical effect) for another ~11%, and genuinely
+  mis-reconstructs about 1%, always NLF sections with a tight trailing edge. This only
+  matters if the evaluator permutes `coords`; the fast path is exact and is what all 2000
+  dataset geometries take.
+- **The NumPy path is correct but slow.** It agrees with torch to ~1e-6, but at 2.4 s/case
+  it would need ~1440 s for 600 cases, over the 900 s budget. It is insurance against a
+  missing package, not a full substitute for the torch path on a large test set.
+
+## Where the remaining score is
+
+Mach and Cp are essentially the whole metric, so every further point comes from sharpening
+those two:
+
+1. **Sobolev / gradient loss** on Cp and Mach along the `(wrap, radial)` axes — the one
+   piece of the plan not yet implemented, because training samples points at random and so
+   has no finite-difference neighbours. Sampling structured tiles instead would enable it
+   and attacks shock blur directly.
+2. **Ensembling** 3–4 seeds — reliably 10–20% error reduction, and the zip has room.
+3. **Longer schedule / larger latent grid** — the held-out score was still climbing when
+   the 25 k-step cosine ran out.
