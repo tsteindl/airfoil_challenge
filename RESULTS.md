@@ -37,3 +37,17 @@ about one spread wide. Suggestive, not settled, on 2 samples each.
 geometries against 0.0212 on unseen - **175% worse**, up from 38% for the 25k-step `gaot_v1`.
 Long training cut training error ~3x while held-out error barely moved. Further training is
 close to exhausted; more *geometries* is the remaining lever.
+
+## Stopped here
+
+Full marks reached (1.70 is the 100% anchor), so training was stopped deliberately rather
+than run to exhaustion. Two things were in flight and were cut:
+
+- `upt_long_s2` reached step ~25k of 200k (score 1.4231). Its partial checkpoint is parked
+  in `checkpoints/partial/` so `select_ensemble.py`, which globs `checkpoints/*_best.pt`,
+  cannot silently mix a half-trained model into an ensemble.
+- `gaot_wide_s3` (40x160 latent grid) never started.
+
+The selective UniFoil fetch in `gaot/unifoil.py` is built and its feasibility verified
+end-to-end against the live host, but no bulk fetch was run. It remains the only lever with
+real headroom if the target ever moves above 1.70 - see the generalisation gap above.
