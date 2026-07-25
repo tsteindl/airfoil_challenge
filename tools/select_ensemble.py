@@ -29,6 +29,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from gaot.arch import forward_batch  # noqa: E402
 from gaot.data import REGIMES, AirfoilData  # noqa: E402
 from gaot.export import build_submission  # noqa: E402
 from gaot.losses import FIELD_NAMES  # noqa: E402
@@ -44,7 +45,7 @@ def cache_predictions(model, data, batch_size=4):
         chunks = []
         for lo in range(0, len(cases), batch_size):
             b = data.batch(r, cases[lo : lo + batch_size])
-            p = model(b["coords"], b["bf"], b["case"], b["code"], b["surf"])
+            p = forward_batch(model, b)
             chunks.append(p.float().half().cpu())
         out[r] = torch.cat(chunks)
     return out

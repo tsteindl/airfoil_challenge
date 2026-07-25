@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from gaot.arch import build_model
+from gaot.arch import build_model, forward_batch
 from gaot.data import AirfoilData
 from gaot.evaluate import evaluate, format_eval
 from gaot.losses import metric_loss, warmup_mse
@@ -107,7 +107,7 @@ def train(
 
         b = data.sample_train(cfg.batch_size, cfg.n_points, rng, cfg.mirror_p)
         with torch.autocast("cuda", torch.bfloat16, enabled=device == "cuda"):
-            pred = model(b["coords"], b["bf"], b["case"], b["code"], b["surf"])
+            pred = forward_batch(model, b)
         pred, true = pred.float(), b["fields"]
 
         loss, rel = metric_loss(pred, true, weights)

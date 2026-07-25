@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch
 
+from gaot.arch import forward_batch
 from gaot.data import REGIMES
 from gaot.losses import FIELD_NAMES, relative_l2
 
@@ -26,7 +27,7 @@ def evaluate(model, data, split="val", batch_size=4, max_cases=None, device="cud
         for lo in range(0, len(cases), batch_size):
             b = data.batch(r, cases[lo : lo + batch_size])
             with torch.autocast("cuda", torch.bfloat16, enabled=device == "cuda"):
-                pred = model(b["coords"], b["bf"], b["case"], b["code"], b["surf"])
+                pred = forward_batch(model, b)
             totals.append(relative_l2(pred.float(), b["fields"]))
             n_seen += len(b["fields"])
     rel = torch.cat(totals).mean(0)

@@ -34,6 +34,18 @@ ARGS = {
 }
 
 
+def forward_batch(model, batch):
+    """Run a model on a batch dict from :meth:`gaot.data.AirfoilData.batch`.
+
+    One place that knows the argument order, so adding an input (``code_mask``) cannot
+    silently leave a call site behind passing the old signature.
+    """
+    return model(
+        batch["coords"], batch["bf"], batch["case"], batch["code"], batch["surf"],
+        batch.get("code_mask"),
+    )
+
+
 def build_model(cfg, **overrides):
     """Instantiate the model named by ``cfg.arch`` (or ``cfg['arch']``)."""
     get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)

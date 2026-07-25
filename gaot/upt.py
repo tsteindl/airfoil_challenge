@@ -124,10 +124,10 @@ class UPT(nn.Module):
         raw = torch.cat([bf, xy, frame], dim=-1)
         return self.point_embed(torch.cat([raw, self.fourier(s, eta)], dim=-1))
 
-    def forward(self, coords, bf, case, code, surf):
+    def forward(self, coords, bf, case, code, surf, code_mask=None):
         """Returns ``(B, N, 4)`` = Mach, Cp, Pressure, Temperature."""
         pf = self.point_features(coords, bf)
-        c = self.cond(case, code, surf)
+        c = self.cond(case, code, surf, code_mask)
 
         z = self.encoder(pf) + self.pos
         for blk in self.blocks:

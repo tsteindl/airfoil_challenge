@@ -123,14 +123,27 @@ class ConditionEncoder(nn.Module):
         self.merge = mlp(3 * d_cond, d_cond, d_cond)
 
     def forward(
-        self, case: torch.Tensor, code: torch.Tensor, surf: torch.Tensor
+        self,
+        case: torch.Tensor,
+        code: torch.Tensor,
+        surf: torch.Tensor,
+        code_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """``case`` (B, 8), ``code`` (B, 30) standardised, ``surf`` (B, 256, 2)."""
+        """``case`` (B, 8), ``code`` (B, 30) standardised, ``surf`` (B, 256, 2).
+
+        ``code_mask`` (B, 1) marks samples that *have* a modal code.  Geometries pulled
+        from the wider UniFoil release have none published, and feeding them a zero vector
+        would not mean "no code" - it would mean "the mean airfoil", a specific and wrong
+        claim.  Zeroing the embedding is the same operation dropout already performs, so
+        those samples are in-distribution rather than misleading.
+        """
         h = self.shape_cnn(surf.transpose(1, 2))
         e_shape = self.shape_proj(torch.cat([h.mean(-1), h.amax(-1)], dim=-1))
 
         is_ft = case[:, :1]
         e_code = is_ft * self.enc_ft(code[:, :14]) + (1 - is_ft) * self.enc_nlf(code)
+        if code_mask is not None:
+            e_code = e_code * code_mask.to(e_code.dtype)
         if self.training and self.code_dropout > 0:
             keep = (torch.rand_like(is_ft) > self.code_dropout).float()
             e_code = e_code * keep
@@ -278,11 +291,11 @@ class GAOT(nn.Module):
         raw = torch.cat([bf, xy, normal], dim=-1)
         return self.point_embed(torch.cat([raw, self.fourier(s, eta)], dim=-1))
 
-    def forward(self, coords, bf, case, code, surf):
+    def forward(self, coords, bf, case, code, surf, code_mask=None):
         """Returns ``(B, N, 4)`` = Mach, Cp, Pressure, Temperature."""
         eta, s = bf[..., 0], bf[..., 1]
         pf = self.point_features(coords, bf)
-        c = self.cond(case, code, surf)
+        c = self.cond(case, code, surf, code_mask)
 
         latent = self.encoder(pf, s, eta)
 

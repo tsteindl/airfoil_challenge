@@ -31,11 +31,20 @@ REGIMES = ("FT", "NLF")
 class AirfoilData:
     """Everything the trainer needs, resident on ``device``."""
 
-    def __init__(self, cache_dir: str | Path = "cache", device="cuda", val_frac=0.2, seed=0):
+    def __init__(self, cache_dir: str | Path = "cache", device="cuda", val_frac=0.2, seed=0,
+                 extra_dirs=()):
+        """``extra_dirs`` appends geometries fetched from the wider UniFoil release.
+
+        Extra geometries always land in **train**, and the held-out split over the original
+        cache is computed from the original geometry count alone, so it comes out
+        byte-identical to every run made before this option existed.  Without that, a score
+        measured with extra data would not be comparable to one measured without it.
+        """
         cache_dir = Path(cache_dir)
         self.device = device
         with np.load(cache_dir / "index.npz") as z:
             idx = {k: z[k] for k in z.files}
+        self.extra_dirs = [Path(p) for p in extra_dirs]
 
         self.regimes: dict[str, dict] = {}
         conds = np.concatenate([idx[f"case_cond_{r}"] for r in REGIMES])
@@ -70,15 +79,19 @@ class AirfoilData:
                 "bodyfit": t("bodyfit"),
                 "surfdesc": t("surfdesc"),
                 "code": torch.from_numpy(code_std).to(device),
+                "code_mask": torch.ones(len(code), 1, device=device),
                 "case_geom": torch.from_numpy(idx[f"case_geom_{r}"]).long().to(device),
                 "case": torch.from_numpy(
                     case_features(cond[:, 0], cond[:, 1], cond[:, 2], float(r == "FT"), self.stats)
                 ).to(device),
                 "geom_aid": idx[f"geom_aid_{r}"],
                 "regime_idx": ri,
+                "n_geom_original": len(code),
             }
 
         self._split(val_frac, seed)
+        for extra in self.extra_dirs:
+            self._append(extra)
 
     def _split(self, val_frac: float, seed: int) -> None:
         """Hold out whole geometries, so all three of a shape's cases stay together."""
@@ -96,6 +109,62 @@ class AirfoilData:
             self.val_cases[r] = torch.nonzero(is_val).squeeze(1)
             d["val_geom"] = val_geom
 
+    def _append(self, extra: Path) -> None:
+        """Concatenate a fetched cache, all of it into train.
+
+        Conditions are standardised with the *original* statistics rather than recomputed,
+        so the input distribution the trained models expect does not shift under them.
+        """
+        with np.load(extra / "index.npz") as z:
+            idx = {k: z[k] for k in z.files}
+        for r in REGIMES:
+            if f"geom_aid_{r}" not in idx or not len(idx[f"geom_aid_{r}"]):
+                continue
+            d = self.regimes[r]
+            load = lambda name, dt=torch.float32: torch.from_numpy(
+                np.ascontiguousarray(np.load(extra / f"{name}_{r}.npy", mmap_mode="r"))
+            ).to(self.device, dt)
+
+            new_fields = load("fields", torch.float16)
+            if new_fields.shape[1] != d["fields"].shape[1]:
+                print(f"[{r}] skipping {extra}: {new_fields.shape[1]} cells "
+                      f"!= {d['fields'].shape[1]} in the base cache")
+                continue
+
+            n_geom0, n_case0 = d["coords"].shape[0], d["fields"].shape[0]
+            cond = idx[f"case_cond_{r}"]
+            has_code = idx.get(f"geom_has_code_{r}", np.zeros(len(idx[f"geom_aid_{r}"]), bool))
+
+            d["fields"] = torch.cat([d["fields"], new_fields])
+            d["coords"] = torch.cat([d["coords"], load("coords")])
+            d["bodyfit"] = torch.cat([d["bodyfit"], load("bodyfit")])
+            d["surfdesc"] = torch.cat([d["surfdesc"], load("surfdesc")])
+            d["code"] = torch.cat([
+                d["code"],
+                torch.from_numpy(idx[f"geom_code_{r}"]).to(self.device, torch.float32),
+            ])
+            d["code_mask"] = torch.cat([
+                d["code_mask"],
+                torch.from_numpy(has_code.astype(np.float32)).to(self.device)[:, None],
+            ])
+            d["case_geom"] = torch.cat([
+                d["case_geom"],
+                torch.from_numpy(idx[f"case_geom_{r}"]).long().to(self.device) + n_geom0,
+            ])
+            d["case"] = torch.cat([
+                d["case"],
+                torch.from_numpy(
+                    case_features(cond[:, 0], cond[:, 1], cond[:, 2], float(r == "FT"), self.stats)
+                ).to(self.device),
+            ])
+            d["geom_aid"] = np.concatenate([d["geom_aid"], idx[f"geom_aid_{r}"]])
+            d["val_geom"] = torch.cat([
+                d["val_geom"],
+                torch.zeros(len(idx[f"geom_aid_{r}"]), dtype=torch.bool, device=self.device),
+            ])
+            added = torch.arange(n_case0, d["fields"].shape[0], device=self.device)
+            self.train_cases[r] = torch.cat([self.train_cases[r], added])
+
     # -- batching ------------------------------------------------------------------
     def batch(self, regime: str, case_idx: torch.Tensor, n_points: int | None = None, mirror=False):
         """Assemble one batch.  All cases in a batch share a regime, hence a cell count."""
@@ -104,6 +173,7 @@ class AirfoilData:
         coords, bf = d["coords"][g], d["bodyfit"][g]
         fields, surf = d["fields"][case_idx].float(), d["surfdesc"][g]
         case, code = d["case"][case_idx].clone(), d["code"][g]
+        code_mask = d["code_mask"][g]
 
         if mirror:
             # exact symmetry: reflect the geometry, negate AoA, fields are unchanged.
@@ -117,14 +187,17 @@ class AirfoilData:
             aoa = case[:, 4] * self.stats["aoa_std"] + self.stats["aoa_mean"]
             case[:, 4] = (-aoa - self.stats["aoa_mean"]) / self.stats["aoa_std"]
             case[:, 5] = -case[:, 5]  # sin(aoa); cos is even and stays put
-            code = torch.zeros_like(code)  # no modal code exists for a mirrored shape
+            # a mirrored shape has no modal code, so mask it rather than feed a zero vector
+            code = torch.zeros_like(code)
+            code_mask = torch.zeros_like(code_mask)
 
         if n_points is not None and n_points < coords.shape[1]:
             sel = torch.randint(0, coords.shape[1], (coords.shape[0], n_points), device=self.device)
             gather = lambda x: torch.gather(x, 1, sel[..., None].expand(-1, -1, x.shape[-1]))
             coords, bf, fields = gather(coords), gather(bf), gather(fields)
 
-        return dict(coords=coords, bf=bf, fields=fields, case=case, code=code, surf=surf)
+        return dict(coords=coords, bf=bf, fields=fields, case=case, code=code, surf=surf,
+                    code_mask=code_mask)
 
     def sample_train(self, batch_size: int, n_points: int, rng: np.random.Generator, mirror_p=0.5):
         r = REGIMES[int(rng.integers(2))]
