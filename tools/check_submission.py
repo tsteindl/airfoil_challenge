@@ -197,7 +197,8 @@ def main() -> int:
             agree = np.abs(p_np - p0).max() / max(np.abs(p0).max(), 1e-12)
             print(f"    backend: {state_np.get('backend')}  {dt:.1f} s/case  "
                   f"max relative disagreement with torch: {agree:.3e}")
-            if state_np.get("backend") != "numpy":
+            # the backend string carries a member count for ensembles ("numpy x3")
+            if not str(state_np.get("backend", "")).startswith("numpy"):
                 problems.append("torch was hidden but the submission did not fall back to NumPy")
             if agree > 2e-2:
                 problems.append(f"NumPy and torch backends disagree by {agree:.3e}")

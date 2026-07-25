@@ -9,3 +9,4 @@ logs/
 *.zip
 submission_build/
 .ipynb_checkpoints/
+submissions/*.zip

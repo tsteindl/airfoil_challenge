@@ -10,17 +10,29 @@ cached, so a fresh run reloads rather than recomputes. Design rationale is in
 
 ## Result
 
-**Held-out score 1.5568** — 1200 cases on 400 geometries never seen in training, scored on
-every cell with the evaluator's own formula. That is ~86% of the grade band (0.70 → 1.70).
-Per-run numbers are in [`RESULTS.md`](RESULTS.md).
+**Held-out score 1.7038** — 1200 cases on 400 geometries never seen in training, scored on
+every cell with the evaluator's own formula, measured *through the packaged submission*.
+That clears the 1.70 full-marks anchor. Per-run numbers and the architecture comparison are
+in [`RESULTS.md`](RESULTS.md); banked uploadable zips in [`submissions/`](submissions/MANIFEST.md).
 
 | | Mach | Cp | Pressure | Temperature | mean rel L2 | score |
 |---|---|---|---|---|---|---|
 | freestream baseline | 0.645 | 1.000 | 0.228 | 0.076 | 0.4864 | 0.313 |
-| **GAOT** (12.5 M par, 24.5 min) | **0.0359** | **0.0571** | **0.0128** | **0.0053** | **0.0277** | **1.5568** |
+| GAOT, 25 k steps (24.5 min) | 0.0359 | 0.0571 | 0.0128 | 0.0053 | 0.0277 | 1.5568 |
+| GAOT, 200 k steps | 0.0273 | 0.0482 | 0.0108 | 0.0044 | 0.0227 | 1.6448 |
+| UPT, 200 k steps | 0.0260 | 0.0448 | 0.0101 | 0.0040 | 0.0212 | 1.6732 |
+| **3-model ensemble** | **0.0237** | **0.0419** | **0.0094** | **0.0041** | **0.0198** | **1.7038** |
 
-Inference is 45 ms/case, so a 600-case test set takes ~27 s of the 900 s budget, and the
-zip is 23 MB of the 512 MiB cap.
+Inference is 61 ms/case for the ensemble, so a 600-case test set takes ~37 s of the 900 s
+budget, and the zip is 73 MB of the 512 MiB cap.
+
+**The binding constraint is now geometry generalisation, not fitting.** The best single model
+scores 0.0077 mean rel L2 on geometries it trained on against 0.0212 on unseen ones — 175%
+worse, up from 38% at 25 k steps. Long training cut training error ~3× while held-out error
+barely moved, so further training is close to exhausted. More *geometries* is the remaining
+lever: the full UniFoil release has ~34,800 airfoils against the 1600 used here, and since
+only the 4 target fields are kept, the transonic slice would cache to ~20–25 GB regardless of
+the 1.6 TB raw size.
 
 ## Architectures
 
